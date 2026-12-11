@@ -43,7 +43,7 @@ const getRoleLabel = (role) => {
   }
 };
 
-export default function SidebarNav({ menuSections, user, onClose, handleLogout, openSection, onToggleSection }) {
+export default function SidebarNav({ menuSections, user, onClose, handleLogout, logoutLabel, logoutDisabled, openSection, onToggleSection }) {
   const location = useLocation();
   const primaryRole = normalizeRoleName(user?.roles?.[0] || user?.role || '');
   const roleBadgeClass = getRoleBadgeClass(primaryRole);
@@ -172,10 +172,11 @@ export default function SidebarNav({ menuSections, user, onClose, handleLogout, 
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-rose-400"
+          disabled={logoutDisabled}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <LogOut size={18} />
-          Keluar
+          {logoutLabel || 'Keluar'}
         </button>
       </div>
     </div>

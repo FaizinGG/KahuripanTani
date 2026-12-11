@@ -24,6 +24,7 @@ class SalePaymentFlowTest extends TestCase
         $permission = Permission::firstOrCreate(['name' => 'sale.create']);
         $role->givePermissionTo($permission);
         $user->assignRole($role);
+        $this->recordCheckIn($user);
 
         $category = Category::create([
             'name' => 'Debt Category',
@@ -60,12 +61,12 @@ class SalePaymentFlowTest extends TestCase
             'total_amount' => 10000,
             'payment_method' => 'debt',
             'payment_type' => 'debt',
-            'paid_amount' => 0,
-            'dibayar' => 0,
+            'paid_amount' => 2000,
+            'dibayar' => 2000,
             'diskon' => 0,
             'total' => 10000,
             'kembalian' => 0,
-            'kekurangan' => 10000,
+            'kekurangan' => 8000,
             'customer_id' => $customer->id,
             'due_date' => now()->addDays(7)->toDateString(),
         ];
@@ -79,7 +80,12 @@ class SalePaymentFlowTest extends TestCase
         $sales = Sale::where('customer_id', $customer->id)->orderBy('id')->get();
         $this->assertCount(2, $sales);
         $this->assertNotSame($sales[0]->invoice_number, $sales[1]->invoice_number);
-        $this->assertSame(2, Receivable::where('customer_id', $customer->id)->count());
+        $receivables = Receivable::where('customer_id', $customer->id)->with('payments')->get();
+        $this->assertCount(2, $receivables);
+        foreach ($receivables as $receivable) {
+            $this->assertSame(2000, $receivable->payments->sum('amount'));
+            $this->assertSame('cash', $receivable->payments->first()->payment_method);
+        }
     }
 
     public function test_underpaid_sale_with_owner_discount_is_marked_as_paid(): void

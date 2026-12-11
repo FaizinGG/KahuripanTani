@@ -12,6 +12,7 @@ use App\Http\Controllers\ReceivableController;
 use App\Http\Controllers\ManagementController;
 use App\Http\Controllers\CleanupController;
 use App\Http\Controllers\PaymentSettingsController;
+use App\Http\Controllers\AttendanceController;
 
 // Authentication routes
 Route::prefix('auth')->group(function () {
@@ -20,14 +21,20 @@ Route::prefix('auth')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::post('/refresh', [AuthController::class, 'refresh']);
-        Route::put('/profile', [AuthController::class, 'updateProfile']);
-        Route::put('/password', [AuthController::class, 'updatePassword']);
+        Route::get('/attendance/today', [AttendanceController::class, 'today']);
+        Route::post('/attendance/check-in', [AttendanceController::class, 'checkIn']);
+        Route::post('/attendance/check-out', [AttendanceController::class, 'checkOut']);
+
+        Route::middleware('attendance')->group(function () {
+            Route::post('/refresh', [AuthController::class, 'refresh']);
+            Route::put('/profile', [AuthController::class, 'updateProfile']);
+            Route::put('/password', [AuthController::class, 'updatePassword']);
+        });
     });
 });
 
 // Protected API routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'attendance'])->group(function () {
     Route::get('payment-settings/qris', [PaymentSettingsController::class, 'showQris']);
     Route::post('payment-settings/qris', [PaymentSettingsController::class, 'uploadQris']);
     Route::delete('payment-settings/qris', [PaymentSettingsController::class, 'deleteQris']);

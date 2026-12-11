@@ -7,8 +7,10 @@ use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 
 class ManagementController extends Controller
@@ -18,6 +20,23 @@ class ManagementController extends Controller
         if (!$user->isOwner() && !$user->isAdmin()) {
             abort(403, 'Forbidden');
         }
+    }
+
+    private function findOrCreateRole(User $user, string $name, string $displayName): Role
+    {
+        $role = Role::query()->firstOrNew(['name' => $name]);
+        $guardName = Guard::getDefaultName($user);
+
+        if (!$role->exists) {
+            $role->guard_name = $guardName;
+            $role->display_name = $displayName;
+            $role->save();
+        } elseif ($role->guard_name !== $guardName) {
+            $role->guard_name = $guardName;
+            $role->save();
+        }
+
+        return $role;
     }
 
     public function stats(Request $request): JsonResponse
@@ -122,7 +141,7 @@ class ManagementController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'position' => ['nullable', 'string', 'max:100'],
-            'role' => ['nullable', 'string', 'in:owner,admin,kasir,gudang'],
+            'role' => ['nullable', 'string', 'in:owner,admin,kasir'],
             'status' => ['nullable', 'string', 'in:active,inactive'],
             'joined_at' => ['nullable', 'date'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -144,19 +163,22 @@ class ManagementController extends Controller
             $user->profile_photo = $path;
         }
 
-        $user->save();
-
         $selectedRole = $validated['role'] ?? 'kasir';
-        $roleNames = ['owner', 'admin', 'kasir', 'gudang'];
-        $role = Role::firstOrCreate(['name' => $selectedRole], ['display_name' => ucfirst($selectedRole)]);
-        $user->syncRoles([$role->name]);
+        $user = DB::transaction(function () use ($user, $selectedRole) {
+            $user->save();
 
-        if ($selectedRole === 'kasir' || $selectedRole === 'gudang') {
-            $employeeRole = Role::firstOrCreate(['name' => 'employee'], ['display_name' => 'Karyawan']);
-            $user->assignRole($employeeRole);
-        }
+            $role = $this->findOrCreateRole($user, $selectedRole, ucfirst($selectedRole));
+            $user->syncRoles([$role->name]);
 
-        return response()->json(['message' => 'User created successfully', 'user' => $user->fresh()->load('roles')], 201);
+            if ($selectedRole === 'kasir') {
+                $employeeRole = $this->findOrCreateRole($user, 'employee', 'Karyawan');
+                $user->assignRole($employeeRole);
+            }
+
+            return $user->fresh()->load('roles');
+        });
+
+        return response()->json(['message' => 'User created successfully', 'user' => $user], 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -174,7 +196,7 @@ class ManagementController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'position' => ['nullable', 'string', 'max:100'],
-            'role' => ['nullable', 'string', 'in:owner,admin,kasir,gudang'],
+            'role' => ['nullable', 'string', 'in:owner,admin,kasir'],
             'status' => ['nullable', 'string', 'in:active,inactive'],
             'joined_at' => ['nullable', 'date'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -213,10 +235,10 @@ class ManagementController extends Controller
 
         if ($request->has('role')) {
             $roleName = $request->role;
-            $selectedRole = Role::firstOrCreate(['name' => $roleName], ['display_name' => ucfirst($roleName)]);
+            $selectedRole = $this->findOrCreateRole($user, $roleName, ucfirst($roleName));
             $user->syncRoles([$selectedRole->name]);
-            if ($roleName === 'kasir' || $roleName === 'gudang') {
-                $employeeRole = Role::firstOrCreate(['name' => 'employee'], ['display_name' => 'Karyawan']);
+            if ($roleName === 'kasir') {
+                $employeeRole = $this->findOrCreateRole($user, 'employee', 'Karyawan');
                 $user->assignRole($employeeRole);
             }
         }

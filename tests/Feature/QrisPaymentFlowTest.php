@@ -39,9 +39,11 @@ class QrisPaymentFlowTest extends TestCase
     {
         Storage::fake('public');
         $user = $this->createUserWithRole('owner', ['sale.create']);
-        $this->actingAs($user)->post('/api/payment-settings/qris', [
+        $uploadResponse = $this->actingAs($user)->post('/api/payment-settings/qris', [
             'qris_image' => $this->qrisUpload(),
-        ])->assertOk()->assertJsonPath('data.configured', true);
+        ])->assertOk()
+            ->assertJsonPath('data.configured', true);
+        $this->assertStringStartsWith('/storage/settings/qris.png?v=', $uploadResponse->json('data.image_url'));
 
         $this->actingAs($user)->postJson('/api/sales', $this->salePayload() + ['qris_confirmed' => true])
             ->assertCreated()
@@ -98,6 +100,7 @@ class QrisPaymentFlowTest extends TestCase
             $role->givePermissionTo(Permission::firstOrCreate(['name' => $permissionName]));
         }
         $user->assignRole($role);
+        $this->recordCheckIn($user);
 
         return $user;
     }

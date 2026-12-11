@@ -119,6 +119,8 @@ export default function ReceivablesPage() {
     ? new Date(value).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : '-';
 
+  const normalizeCurrencyInput = (value) => value.replace(/\D/g, '');
+
   const getSaleItemTotal = (item) => Number(item.quantity || 0) * Number(item.final_price || item.selling_price || item.unit_price || 0);
 
   const getSaleItemPaid = (item, payments = selected?.payments || []) => payments
@@ -128,7 +130,15 @@ export default function ReceivablesPage() {
   const getSaleItemPayments = (item, payments = selected?.payments || []) => payments
     .filter((payment) => Number(payment.sale_item_id) === Number(item.id));
 
-  const getSaleItemBalance = (item) => Math.max(0, getSaleItemTotal(item) - getSaleItemPaid(item));
+  const getReceivableBalance = (receivable = selected) => Math.max(
+    0,
+    Number(receivable?.amount || 0) - Number(receivable?.paid_amount || 0)
+  );
+
+  const getSaleItemBalance = (item) => Math.min(
+    getReceivableBalance(),
+    Math.max(0, getSaleItemTotal(item) - getSaleItemPaid(item))
+  );
 
   const getSaleItemStatus = (item, payments = selected?.payments || []) => {
     const paid = getSaleItemPaid(item, payments);
@@ -139,19 +149,11 @@ export default function ReceivablesPage() {
   };
 
   const getReceivableStatus = (receivable) => {
-    const items = receivable.sale?.items || [];
-    if (!items.length) {
-      const paid = Number(receivable.paid_amount || 0);
-      const total = Number(receivable.amount || 0);
-      if (paid >= total) return 'LUNAS';
-      if (paid > 0) return 'SEBAGIAN';
-      return 'BELUM LUNAS';
-    }
-
-    const itemStatuses = items.map((item) => getSaleItemStatus(item, receivable.payments || []));
-    if (itemStatuses.every((status) => status === 'LUNAS')) return 'LUNAS';
-    if (itemStatuses.every((status) => status === 'BELUM LUNAS')) return 'BELUM LUNAS';
-    return 'SEBAGIAN';
+    const paid = Number(receivable.paid_amount || 0);
+    const total = Number(receivable.amount || 0);
+    if (paid >= total) return 'LUNAS';
+    if (paid > 0) return 'SEBAGIAN';
+    return 'BELUM LUNAS';
   };
 
   const getStatusStyle = (status) => {
@@ -194,7 +196,7 @@ export default function ReceivablesPage() {
       setSelected((prev) => (prev?.id === receivableId ? null : prev));
       await loadReceivables({ search });
       setDeleteTarget(null);
-      navigate(customerId ? `/management/receivables/customer/${customerId}` : '/management/receivables');
+      navigate('/management/receivables');
     } catch (err) {
       setError(err.response?.data?.message || 'Gagal menghapus piutang');
     } finally {
@@ -206,9 +208,19 @@ export default function ReceivablesPage() {
     event.preventDefault();
     if (!selected) return;
 
+    const amount = Number(paymentAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setError('Nominal pembayaran harus lebih besar dari 0.');
+      return;
+    }
+    if (amount > getReceivableBalance()) {
+      setError('Nominal pembayaran tidak boleh melebihi sisa tagihan.');
+      return;
+    }
+
     try {
       const response = await axios.post(`/api/receivables/${selected.id}/payments`, {
-        amount: Number(paymentAmount),
+        amount,
         payment_method: paymentMethod,
         notes: paymentNote,
       }, {
@@ -243,7 +255,7 @@ export default function ReceivablesPage() {
 
     const amount = Number(itemPaymentAmount);
     const remaining = getSaleItemBalance(itemPaymentTarget);
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
       setItemPaymentError('Nominal pembayaran harus lebih besar dari 0.');
       return;
     }
@@ -307,7 +319,44 @@ export default function ReceivablesPage() {
         <button type="button" onClick={() => navigate(`/management/receivables/customer/${customerId}`)} className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"><span aria-hidden="true">&larr;</span> Kembali ke Detail Piutang</button>
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950 sm:p-6"><p className="text-sm font-semibold uppercase tracking-[0.24em] text-sky-600">Piutang</p><h1 className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">Detail Nota</h1><div className="mt-6 grid gap-4 sm:grid-cols-2"><div><p className="text-sm text-slate-500 dark:text-slate-400">Nomor Nota</p><p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{sale?.invoice_number || `Nota #${selected.id}`}</p></div><div><p className="text-sm text-slate-500 dark:text-slate-400">Tanggal Nota</p><p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{formatDate(sale?.created_at || selected.created_at)}</p></div><div><p className="text-sm text-slate-500 dark:text-slate-400">Jatuh Tempo</p><p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{formatDate(selected.due_date)}</p></div><div><p className="text-sm text-slate-500 dark:text-slate-400">Pelanggan</p><p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{selected.customer?.name || '-'}</p><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selected.customer?.phone || '-'} | {selected.customer?.address || '-'}</p></div></div></div>
         <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-950"><h2 className="text-lg font-semibold">Daftar Barang</h2><div className="mt-4 space-y-3">{sale?.items?.length ? sale.items.map((item) => { const total = getSaleItemTotal(item); const balance = getSaleItemBalance(item); const status = getSaleItemStatus(item); return <div key={item.id} className="flex flex-col gap-4 rounded-2xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800"><div><p className="font-semibold">{item.product?.name || `Barang #${item.product_id}`}</p><p className="mt-1 text-sm text-slate-500">Qty: {item.quantity}</p><p className="mt-1 text-sm text-slate-500">Harga: Rp {Number(item.final_price || item.selling_price || item.unit_price || 0).toLocaleString('id-ID')}</p><p className="mt-1 text-sm text-slate-500">Subtotal: Rp {total.toLocaleString('id-ID')}</p></div><div className="sm:text-right"><span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${getStatusStyle(status)}`}>{status}</span><p className="mt-2 font-semibold">Sisa: Rp {balance.toLocaleString('id-ID')}</p><button type="button" disabled={balance <= 0} onClick={() => openItemPaymentModal(item)} className="mt-2 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white disabled:bg-slate-400">{balance > 0 ? 'Bayar' : 'Lunas'}</button></div></div>; }) : <p className="text-sm text-slate-500">Detail barang tidak tersedia untuk nota ini.</p>}</div></div>
-        <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-950"><h2 className="text-lg font-semibold">Riwayat Pembayaran</h2>{paymentHistory.length ? <div className="mt-4 space-y-3">{paymentHistory.map((payment) => <div key={payment.id} className="flex items-center justify-between rounded-2xl border border-slate-200 p-3 text-sm dark:border-slate-800"><span>{formatDate(payment.paid_at)}</span><span className="font-semibold">Rp {Number(payment.amount || 0).toLocaleString('id-ID')}</span></div>)}</div> : <p className="mt-4 text-sm text-slate-500">Belum ada pembayaran untuk nota/barang ini.</p>}<div className="mt-6 border-t border-slate-200 pt-4"><h2 className="text-lg font-semibold">Ringkasan Pembayaran</h2><div className="mt-3 grid gap-2 text-sm sm:grid-cols-3"><span>Total Nota: Rp {Number(selected.amount || 0).toLocaleString('id-ID')}</span><span>Total Dibayar: Rp {Number(selected.paid_amount || 0).toLocaleString('id-ID')}</span><span>Sisa: Rp {Math.max(0, Number(selected.amount || 0) - Number(selected.paid_amount || 0)).toLocaleString('id-ID')}</span></div><span className={`mt-3 inline-flex rounded-full px-2 py-1 text-xs font-semibold ${getStatusStyle(getReceivableStatus(selected))}`}>{getReceivableStatus(selected)}</span>{getReceivableStatus(selected) === 'LUNAS' ? <button type="button" onClick={() => setDeleteTarget(selected)} disabled={deleting} className="mt-4 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50">Hapus Nota</button> : null}</div></div>
+        <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+          <h2 className="text-lg font-semibold">Riwayat Pembayaran</h2>
+          {paymentHistory.length ? (
+            <div className="mt-4 space-y-3">
+              {paymentHistory.map((payment) => (
+                <div key={payment.id} className="flex items-center justify-between rounded-2xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+                  <span>{formatDate(payment.paid_at)}</span>
+                  <span className="font-semibold">Rp {Number(payment.amount || 0).toLocaleString('id-ID')}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-slate-500">Belum ada pembayaran untuk nota/barang ini.</p>
+          )}
+          <div className="mt-6 border-t border-slate-200 pt-4">
+            <h2 className="text-lg font-semibold">Ringkasan Pembayaran</h2>
+            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+              <span>Total Nota: Rp {Number(selected.amount || 0).toLocaleString('id-ID')}</span>
+              <span>Total Dibayar: Rp {Number(selected.paid_amount || 0).toLocaleString('id-ID')}</span>
+              <span>Sisa: Rp {Math.max(0, Number(selected.amount || 0) - Number(selected.paid_amount || 0)).toLocaleString('id-ID')}</span>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${getStatusStyle(getReceivableStatus(selected))}`}>
+                {getReceivableStatus(selected)}
+              </span>
+              {getReceivableStatus(selected) === 'LUNAS' ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(selected)}
+                  disabled={deleting}
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Hapus Nota
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       </div>
     );
   };
@@ -546,7 +595,8 @@ export default function ReceivablesPage() {
               <form onSubmit={submitPayment} className="space-y-4">
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Jumlah bayar</label>
-                  <input type="number" min="1" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} required className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-sky-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+                  <input type="text" inputMode="numeric" value={paymentAmount} onChange={(e) => setPaymentAmount(normalizeCurrencyInput(e.target.value))} placeholder="Contoh: 1000 atau 1.000" required className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-sky-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Titik atau koma pemisah ribuan akan diabaikan.</p>
                 </div>
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Metode pembayaran</label>
@@ -596,13 +646,16 @@ export default function ReceivablesPage() {
                   <span className="font-semibold text-slate-900 dark:text-slate-100">Rp {getSaleItemTotal(itemPaymentTarget).toLocaleString('id-ID')}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span>Sudah dibayar</span>
+                  <span>Sudah dibayar untuk barang</span>
                   <span className="font-semibold text-slate-900 dark:text-slate-100">Rp {getSaleItemPaid(itemPaymentTarget).toLocaleString('id-ID')}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
-                  <span>Sisa tagihan</span>
+                  <span>Sisa yang dapat dibayar</span>
                   <span className="font-semibold text-amber-700 dark:text-amber-300">Rp {getSaleItemBalance(itemPaymentTarget).toLocaleString('id-ID')}</span>
                 </div>
+                {getSaleItemBalance(itemPaymentTarget) < Math.max(0, getSaleItemTotal(itemPaymentTarget) - getSaleItemPaid(itemPaymentTarget)) ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Nominal dibatasi oleh sisa total piutang pada nota ini.</p>
+                ) : null}
                 <div className="flex items-center justify-between gap-3">
                   <span>Status</span>
                   <span className="font-semibold text-sky-700 dark:text-sky-300">{getSaleItemStatus(itemPaymentTarget)}</span>
@@ -612,7 +665,8 @@ export default function ReceivablesPage() {
             <div className="mt-5 space-y-4">
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Nominal pembayaran</label>
-                <input type="number" min="1" max={getSaleItemBalance(itemPaymentTarget)} value={itemPaymentAmount} onChange={(event) => { setItemPaymentAmount(event.target.value); setItemPaymentError(''); }} placeholder="Masukkan nominal pembayaran" required className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-sky-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+                <input type="text" inputMode="numeric" value={itemPaymentAmount} onChange={(event) => { setItemPaymentAmount(normalizeCurrencyInput(event.target.value)); setItemPaymentError(''); }} placeholder="Contoh: 1000 atau 1.000" required className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-sky-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Titik atau koma pemisah ribuan akan diabaikan.</p>
               </div>
               {itemPaymentError ? <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{itemPaymentError}</p> : null}
               <div>

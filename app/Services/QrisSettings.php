@@ -34,9 +34,8 @@ class QrisSettings
         }
 
         $disk = Storage::disk('public');
-        $baseUrl = rtrim((string) (config('filesystems.disks.public.url') ?: url('/storage')), '/');
 
-        return $baseUrl . '/' . $path . '?v=' . $disk->lastModified($path);
+        return '/storage/' . $path . '?v=' . $disk->lastModified($path);
     }
 
     public function store(UploadedFile $image): string

@@ -1,6 +1,6 @@
 import { Menu, Moon, Sun } from 'lucide-react';
 
-export default function AppHeader({ user, onMenuClick, theme, onToggleTheme, onLogout }) {
+export default function AppHeader({ user, onMenuClick, theme, onToggleTheme, onLogout, logoutLabel, logoutDisabled }) {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -31,9 +31,10 @@ export default function AppHeader({ user, onMenuClick, theme, onToggleTheme, onL
           <button
             type="button"
             onClick={onLogout}
-            className="rounded-2xl bg-rose-500 px-3 py-2 text-sm font-semibold text-white transition hover:bg-rose-400"
+            disabled={logoutDisabled}
+            className="rounded-2xl bg-rose-500 px-3 py-2 text-sm font-semibold text-white transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Keluar
+            {logoutLabel || 'Keluar'}
           </button>
         </div>
       </div>

@@ -19,6 +19,7 @@ class ReceivableApiTest extends TestCase
     public function test_receivables_index_returns_paginated_data(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $customer = Customer::create([
             'name' => 'Budi',
@@ -51,6 +52,7 @@ class ReceivableApiTest extends TestCase
     public function test_active_debtors_aggregate_balances_across_receivables(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $activeCustomer = Customer::create([
             'name' => 'Budi',
@@ -104,6 +106,7 @@ class ReceivableApiTest extends TestCase
     public function test_receivable_payment_updates_balance_and_creates_payment_record(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $customer = Customer::create([
             'name' => 'Citra',
@@ -196,6 +199,7 @@ class ReceivableApiTest extends TestCase
     public function test_payment_can_be_allocated_to_one_sale_item(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $customer = Customer::create([
             'name' => 'Budi',
@@ -311,9 +315,68 @@ class ReceivableApiTest extends TestCase
         $this->assertCount(3, $thirdResponse->json('data.payments'));
     }
 
+    public function test_backfill_records_unlogged_initial_payment_once(): void
+    {
+        $user = User::factory()->create();
+        $customer = Customer::create([
+            'name' => 'Budi',
+            'phone' => '08123456789',
+            'type' => 'retail',
+            'is_active' => true,
+        ]);
+        $sale = Sale::create([
+            'invoice_number' => 'INV-INITIAL-PAYMENT-BACKFILL',
+            'user_id' => $user->id,
+            'customer_id' => $customer->id,
+            'subtotal' => 58000,
+            'total_amount' => 58000,
+            'total' => 58000,
+            'payment_method' => 'debt',
+            'payment_type' => 'debt',
+            'payment_status' => 'partial',
+            'status' => 'completed',
+        ]);
+        $receivable = Receivable::create([
+            'customer_id' => $customer->id,
+            'sale_id' => $sale->id,
+            'amount' => 58000,
+            'paid_amount' => 57953,
+            'status' => 'partial',
+            'due_date' => now()->addDays(7)->toDateString(),
+            'created_by' => $user->id,
+        ]);
+        $receivable->payments()->createMany([
+            [
+                'user_id' => $user->id,
+                'amount' => 45952,
+                'payment_method' => 'cash',
+                'paid_at' => now(),
+            ],
+            [
+                'user_id' => $user->id,
+                'amount' => 1,
+                'payment_method' => 'cash',
+                'paid_at' => now(),
+            ],
+        ]);
+
+        $migration = require base_path('database/migrations/2026_12_10_000001_backfill_initial_receivable_payments.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(57953, (int) $receivable->payments()->sum('amount'));
+        $this->assertSame(3, $receivable->payments()->count());
+        $this->assertDatabaseHas('receivable_payments', [
+            'receivable_id' => $receivable->id,
+            'amount' => 12000,
+            'notes' => 'Pencatatan uang muka awal saat penjualan',
+        ]);
+    }
+
     public function test_paid_receivable_can_be_deleted(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $customer = Customer::create([
             'name' => 'Dewi',
@@ -346,6 +409,7 @@ class ReceivableApiTest extends TestCase
     public function test_non_paid_receivable_cannot_be_deleted(): void
     {
         $user = User::factory()->create();
+        $this->recordCheckIn($user);
         $token = $user->createToken('test')->plainTextToken;
         $customer = Customer::create([
             'name' => 'Fajar',

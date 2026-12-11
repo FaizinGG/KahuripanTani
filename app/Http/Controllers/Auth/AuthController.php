@@ -8,7 +8,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\User;
-use Illuminate\Database\QueryException;
+use App\Support\AttendanceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -34,34 +34,6 @@ class AuthController extends Controller
         $user->tokens()->delete();
 
         DB::transaction(function () use ($user, $request) {
-            try {
-                Attendance::updateOrCreate(
-                    [
-                        'user_id' => $user->id,
-                        'attendance_date' => now()->toDateString(),
-                    ],
-                    [
-                        'check_in_time' => now()->format('H:i:s'),
-                        'status' => 'present',
-                        'notes' => 'Login otomatis',
-                    ]
-                );
-            } catch (QueryException $exception) {
-                $attendance = Attendance::where('user_id', $user->id)
-                    ->whereDate('attendance_date', now()->toDateString())
-                    ->first();
-
-                if ($attendance) {
-                    $attendance->update([
-                        'check_in_time' => now()->format('H:i:s'),
-                        'status' => 'present',
-                        'notes' => trim(($attendance->notes ?? '') . ' | Login otomatis'),
-                    ]);
-                } else {
-                    throw $exception;
-                }
-            }
-
             AuditLog::create([
                 'user_id' => $user->id,
                 'action' => 'login',
@@ -71,13 +43,23 @@ class AuthController extends Controller
             ]);
         });
 
-        // Create new token
-        $token = $user->createToken('auth_token', ['*'], now()->addHours(8))->plainTextToken;
+        $attendance = Attendance::where('user_id', $user->id)
+            ->whereDate('attendance_date', now()->toDateString())
+            ->first();
+        $abilities = ['*'];
+        $attendanceReentry = AttendanceAccess::userMayReenter($user, $attendance);
+
+        if ($attendanceReentry) {
+            $abilities[] = AttendanceAccess::REENTRY_ABILITY;
+        }
+
+        $token = $user->createToken('auth_token', $abilities, now()->addHours(8))->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful',
             'token' => $token,
             'user' => new UserResource($user),
+            'attendance_reentry' => $attendanceReentry,
         ]);
     }
 
@@ -97,24 +79,18 @@ class AuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
-        $user->currentAccessToken()->delete();
+        $attendance = Attendance::where('user_id', $user->id)
+            ->whereDate('attendance_date', now()->toDateString())
+            ->first();
+
+        if (!$attendance || !$attendance->check_out_time) {
+            return response()->json([
+                'message' => 'Silakan absen pulang sebelum keluar dari aplikasi.',
+                'code' => 'attendance_checkout_required',
+            ], 422);
+        }
 
         DB::transaction(function () use ($user, $request) {
-            $attendance = Attendance::where('user_id', $user->id)
-                ->whereDate('attendance_date', now()->toDateString())
-                ->first();
-
-            if ($attendance) {
-                $attendance->check_out_time = now()->format('H:i:s');
-                if ($attendance->check_in_time) {
-                    $start = strtotime($attendance->check_in_time);
-                    $end = strtotime($attendance->check_out_time);
-                    $attendance->work_hours = max(0, (int) round(($end - $start) / 60));
-                }
-                $attendance->notes = trim(($attendance->notes ?? '') . ' | Logout otomatis');
-                $attendance->save();
-            }
-
             AuditLog::create([
                 'user_id' => $user->id,
                 'action' => 'logout',
@@ -122,6 +98,8 @@ class AuthController extends Controller
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),
             ]);
+
+            $user->currentAccessToken()->delete();
         });
 
         return response()->json([
@@ -135,9 +113,19 @@ class AuthController extends Controller
     public function refresh(Request $request): JsonResponse
     {
         $user = $request->user();
+        $attendance = Attendance::where('user_id', $user->id)
+            ->whereDate('attendance_date', now()->toDateString())
+            ->first();
+        $attendanceReentry = AttendanceAccess::requestMayReenter($request, $attendance);
         $user->tokens()->delete();
 
-        $token = $user->createToken('auth_token', ['*'], now()->addHours(8))->plainTextToken;
+        $abilities = ['*'];
+
+        if ($attendanceReentry) {
+            $abilities[] = AttendanceAccess::REENTRY_ABILITY;
+        }
+
+        $token = $user->createToken('auth_token', $abilities, now()->addHours(8))->plainTextToken;
 
         return response()->json([
             'message' => 'Token refreshed',

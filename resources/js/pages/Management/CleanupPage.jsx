@@ -143,7 +143,7 @@ export default function CleanupPage() {
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          Kategori Tidak Terpakai ({categories.filter(c => c.product_count === 0).length})
+          Kategori Tidak Terpakai ({categories.filter(c => c.products_count === 0).length})
         </button>
         <button
           onClick={() => setActiveTab('suppliers')}
@@ -153,7 +153,7 @@ export default function CleanupPage() {
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-            Pemasok Tidak Terpakai ({suppliers.filter(s => s.product_count === 0).length})
+            Pemasok Tidak Terpakai ({suppliers.filter(s => s.products_count === 0).length})
         </button>
       </div>
 
@@ -256,7 +256,7 @@ export default function CleanupPage() {
             <div className="text-sm text-slate-600 dark:text-slate-300">Total Kategori</div>
           </div>
           <div className="rounded-lg bg-white p-3 text-center dark:bg-slate-900">
-            <div className="text-2xl font-bold text-red-600">{categories.filter(c => c.product_count === 0).length}</div>
+            <div className="text-2xl font-bold text-red-600">{categories.filter(c => c.products_count === 0).length}</div>
             <div className="text-sm text-slate-600 dark:text-slate-300">Kategori Tidak Terpakai</div>
           </div>
           <div className="rounded-lg bg-white p-3 text-center dark:bg-slate-900">
@@ -264,7 +264,7 @@ export default function CleanupPage() {
             <div className="text-sm text-slate-600 dark:text-slate-300">Total Pemasok</div>
           </div>
           <div className="rounded-lg bg-white p-3 text-center dark:bg-slate-900">
-            <div className="text-2xl font-bold text-red-600">{suppliers.filter(s => s.product_count === 0).length}</div>
+            <div className="text-2xl font-bold text-red-600">{suppliers.filter(s => s.products_count === 0).length}</div>
             <div className="text-sm text-slate-600 dark:text-slate-300">Pemasok Tidak Terpakai</div>
           </div>
         </div>

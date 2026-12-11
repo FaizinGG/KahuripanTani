@@ -342,7 +342,7 @@ export default function ReportsPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[
             { label: 'Total Penjualan', value: formatCurrency(metrics.totalSales), icon: BarChart3 },
-            { label: 'Omzet', value: formatCurrency(metrics.totalSales), icon: TrendingUp },
+            { label: 'Omset', value: formatCurrency(metrics.totalSales), icon: TrendingUp },
             { label: 'Keuntungan', value: formatCurrency(metrics.totalProfit), icon: Wallet },
             { label: 'Total Piutang', value: formatCurrency(metrics.totalReceivables), icon: Wallet },
             { label: 'Barang Terjual', value: metrics.totalItemsSold.toLocaleString('id-ID'), icon: Boxes },

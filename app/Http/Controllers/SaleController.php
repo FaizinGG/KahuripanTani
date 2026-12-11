@@ -224,7 +224,7 @@ class SaleController extends Controller
                 $initialPaidAmount = min($paidAmount, $receivableAmount);
                 $receivableStatus = $initialPaidAmount >= $receivableAmount ? 'paid' : ($initialPaidAmount > 0 ? 'partial' : 'pending');
 
-                Receivable::create([
+                $receivable = Receivable::create([
                     'customer_id' => $customerId,
                     'sale_id' => $sale->id,
                     'amount' => $receivableAmount,
@@ -234,6 +234,18 @@ class SaleController extends Controller
                     'notes' => $validated['notes'] ?? null,
                     'created_by' => Auth::id(),
                 ]);
+
+                if ($initialPaidAmount > 0) {
+                    $receivable->payments()->create([
+                        'user_id' => Auth::id(),
+                        'amount' => $initialPaidAmount,
+                        'payment_method' => in_array($paymentMethod, ['cash', 'transfer', 'qris'], true)
+                            ? $paymentMethod
+                            : 'cash',
+                        'notes' => 'Uang muka saat penjualan',
+                        'paid_at' => $sale->created_at,
+                    ]);
+                }
             }
 
             // Award loyalty points if customer has membership

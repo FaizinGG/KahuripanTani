@@ -22,11 +22,11 @@ export async function fetchDashboardData(token) {
   const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
   const priceTypeStats = {
-    retail: { salesCount: 0, omzet: 0 },
-    reseller: { salesCount: 0, omzet: 0 },
-    reseller_besar: { salesCount: 0, omzet: 0 },
-    petugas: { salesCount: 0, omzet: 0 },
-    sales: { salesCount: 0, omzet: 0 },
+    retail: { salesCount: 0, omset: 0 },
+    reseller: { salesCount: 0, omset: 0 },
+    reseller_besar: { salesCount: 0, omset: 0 },
+    petugas: { salesCount: 0, omset: 0 },
+    sales: { salesCount: 0, omset: 0 },
   };
   let todayRevenue = 0;
   let monthRevenue = 0;
@@ -47,7 +47,7 @@ export async function fetchDashboardData(token) {
       const priceType = item.price_type || 'retail';
       if (priceTypeStats[priceType]) {
         priceTypeStats[priceType].salesCount += 1;
-        priceTypeStats[priceType].omzet += (item.selling_price || item.unit_price || 0) * (item.quantity || 0);
+        priceTypeStats[priceType].omset += (item.selling_price || item.unit_price || 0) * (item.quantity || 0);
       }
     });
     if (saleDate >= startOfMonth && sale.status === 'completed') {

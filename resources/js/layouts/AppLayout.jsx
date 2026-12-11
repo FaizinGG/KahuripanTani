@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { BarChart3, ShoppingCart, Package, Wallet, LayoutDashboard, Users, FileText, Trash2, User } from 'lucide-react';
+import axios from '../lib/axios';
+import { ShoppingCart, Package, Wallet, LayoutDashboard, Users, FileText, User } from 'lucide-react';
 import SidebarNav from '../components/navigation/SidebarNav';
 import AppHeader from '../components/navigation/AppHeader';
+import AttendanceGate from '../components/AttendanceGate';
 
 const normalizeRoleName = (role) => {
   const value = typeof role === 'string' ? role : role?.name || role?.slug || '';
@@ -29,7 +31,7 @@ const menuSections = [
   {
     title: 'OPERASIONAL',
     items: [
-      { label: 'Dasbor', path: '/dashboard', icon: LayoutDashboard, requiredRoles: ['owner', 'admin', 'kasir', 'gudang'] },
+      { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, requiredRoles: ['owner', 'admin', 'kasir', 'gudang'] },
       { label: 'POS (Kasir)', path: '/pos', icon: ShoppingCart, requiredRoles: ['owner', 'admin', 'kasir'] },
       { label: 'Keanggotaan', path: '/memberships', icon: Users, requiredRoles: ['owner', 'admin', 'kasir'] },
       { label: 'Persediaan', path: '/inventory', icon: Package, requiredRoles: ['owner', 'admin', 'gudang'] },
@@ -67,8 +69,6 @@ const menuSections = [
           { label: 'Tambah Karyawan', path: '/management', search: '?view=add-employee' },
           { label: 'Absensi', path: '/management', search: '?view=attendance' },
           { label: 'Riwayat Login', path: '/management', search: '?view=history' },
-          { label: 'Hak Akses', path: '/management', search: '?view=access' },
-          { label: 'Log Aktivitas', path: '/management', search: '?view=activity' },
           { label: 'Pembersihan Data', path: '/management', search: '?view=cleanup' },
           { label: 'Pengaturan QRIS', path: '/management', search: '?view=qris' },
         ],
@@ -84,6 +84,10 @@ export default function AppLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openSection, setOpenSection] = useState(null);
+  const [attendance, setAttendance] = useState(undefined);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceBusy, setAttendanceBusy] = useState(false);
+  const [attendanceError, setAttendanceError] = useState('');
   const roleNames = getRoleNames(user);
   const visibleMenuSections = menuSections
     .map((section) => ({
@@ -95,6 +99,27 @@ export default function AppLayout() {
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  const loadAttendance = useCallback(async () => {
+    setAttendanceLoading(true);
+    setAttendanceError('');
+    try {
+      const response = await axios.get('/api/auth/attendance/today');
+      setAttendance(
+        response.data.attendance
+          ? { ...response.data.attendance, can_reenter: response.data.can_reenter }
+          : null,
+      );
+    } catch (error) {
+      setAttendanceError(error.response?.data?.message || 'Status absensi gagal dimuat.');
+    } finally {
+      setAttendanceLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
 
   useEffect(() => {
     if (location.pathname === '/reports') {
@@ -111,9 +136,68 @@ export default function AppLayout() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    if (!attendance?.check_out_time) {
+      setAttendanceBusy(true);
+      setAttendanceError('');
+      try {
+        const response = await axios.post('/api/auth/attendance/check-out');
+        setAttendance(response.data.attendance);
+      } catch (error) {
+        setAttendanceError(error.response?.data?.message || 'Absensi pulang gagal dicatat.');
+      } finally {
+        setAttendanceBusy(false);
+      }
+      return;
+    }
+
+    setAttendanceBusy(true);
+    setAttendanceError('');
+    try {
+      await logout();
+      navigate('/login');
+    } catch (error) {
+      setAttendanceError(error.response?.data?.message || 'Gagal keluar. Silakan coba lagi.');
+    } finally {
+      setAttendanceBusy(false);
+    }
   };
+
+  const handleCheckIn = async () => {
+    setAttendanceBusy(true);
+    setAttendanceError('');
+    try {
+      const response = await axios.post('/api/auth/attendance/check-in');
+      setAttendance(response.data.attendance);
+    } catch (error) {
+      setAttendanceError(error.response?.data?.message || 'Absensi masuk gagal dicatat.');
+    } finally {
+      setAttendanceBusy(false);
+    }
+  };
+
+  if (attendanceLoading && attendance === undefined) {
+    return <AttendanceGate loading />;
+  }
+
+  const canReenterAfterCheckout = attendance?.can_reenter === true;
+
+  if (
+    attendance === undefined
+    || !attendance?.check_in_time
+    || (attendance?.check_out_time && !canReenterAfterCheckout)
+  ) {
+    return (
+      <AttendanceGate
+        attendance={attendance}
+        loading={attendanceLoading}
+        error={attendanceError}
+        busy={attendanceBusy}
+        onCheckIn={handleCheckIn}
+        onLogout={handleLogout}
+        onRetry={loadAttendance}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
@@ -128,6 +212,8 @@ export default function AppLayout() {
             user={user}
             onClose={() => setSidebarOpen(false)}
             handleLogout={handleLogout}
+            logoutLabel={attendance?.check_out_time ? 'Keluar' : 'Absen Pulang'}
+            logoutDisabled={attendanceBusy}
             openSection={openSection}
             onToggleSection={toggleSection}
           />
@@ -149,10 +235,17 @@ export default function AppLayout() {
             theme={theme}
             onToggleTheme={toggleTheme}
             onLogout={handleLogout}
+            logoutLabel={attendance?.check_out_time ? 'Keluar' : 'Absen Pulang'}
+            logoutDisabled={attendanceBusy}
           />
 
           <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
             <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-2 py-2 sm:px-4 lg:px-6">
+              {attendanceError && (
+                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  {attendanceError}
+                </p>
+              )}
               <Outlet />
             </div>
           </main>

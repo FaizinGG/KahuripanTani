@@ -15,7 +15,6 @@ import ManagementPage from '../pages/Management/ManagementPage';
 import ProfilePage from '../pages/Profile/ProfilePage';
 import MembershipPage from '../pages/Memberships/MembershipPage';
 import UnauthorizedPage from '../pages/UnauthorizedPage';
-import PlaceholderPage from '../pages/PlaceholderPage';
 
 export default function AppRoutes() {
   return (

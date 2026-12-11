@@ -4,7 +4,22 @@ import axios from '../../lib/axios';
 import PasswordInput from '../../components/PasswordInput';
 import CleanupPage from './CleanupPage';
 import PaymentSettingsPage from '../Settings/PaymentSettingsPage';
+import { Modal } from '../../components/common/Modal';
 import { Users, BriefcaseBusiness, CalendarClock, LogIn, ShieldCheck, Search, Plus, Pencil, Trash2, RotateCcw, Download } from 'lucide-react';
+
+const getUserRole = (user) => {
+  const roles = (user.roles || [])
+    .map((role) => (typeof role === 'string' ? role : role?.name))
+    .filter(Boolean);
+
+  if (roles.includes('owner')) return 'owner';
+  if (roles.includes('admin')) return 'admin';
+  if (roles.includes('kasir')) return 'kasir';
+  if (roles.includes('gudang')) return 'gudang';
+  if (roles.includes('employee')) return 'kasir';
+
+  return user.role || 'employee';
+};
 
 const roleLabels = {
   owner: 'Pemilik',
@@ -38,6 +53,10 @@ export default function ManagementPage() {
   const [loading, setLoading] = useState(true);
   const [loginHistoryLoading, setLoginHistoryLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [activeTab, setActiveTab] = useState(new URLSearchParams(location.search).get('view') || 'employees');
@@ -52,7 +71,8 @@ export default function ManagementPage() {
         axios.get('/api/management/attendance?per_page=10'),
       ]);
       setStats(statsRes.data.stats);
-      setUsers(statsRes.data.users || []);
+      const userRows = usersRes.data.data?.length ? usersRes.data.data : statsRes.data.users || [];
+      setUsers(userRows.map((user) => ({ ...user, role: getUserRole(user) })));
       setAttendance(attendanceRes.data.data || []);
     } catch (error) {
       console.error(error);
@@ -135,6 +155,61 @@ export default function ManagementPage() {
     }
   };
 
+  const handleEdit = (user) => {
+    setEditingUser(user);
+    setEditError('');
+    setSuccessMessage('');
+    setEditForm({
+      name: user.name || '',
+      username: user.username || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      address: user.address || '',
+      position: user.position || '',
+      role: '',
+      status: user.status || 'active',
+      joined_at: user.joined_at ? String(user.joined_at).slice(0, 10) : '',
+    });
+  };
+
+  const closeEdit = () => {
+    if (editSubmitting) return;
+    setEditingUser(null);
+    setEditForm(null);
+    setEditError('');
+  };
+
+  const handleUpdate = async (event) => {
+    event.preventDefault();
+    if (!editingUser || !editForm) return;
+
+    setEditSubmitting(true);
+    setEditError('');
+    setSuccessMessage('');
+
+    const updates = { ...editForm };
+    if (!updates.role) {
+      delete updates.role;
+    }
+
+    try {
+      await axios.put(`/api/management/users/${editingUser.id}`, updates);
+      setSuccessMessage('Akun karyawan berhasil diperbarui.');
+      setEditingUser(null);
+      setEditForm(null);
+      await fetchData();
+    } catch (error) {
+      if (error.response?.status === 422) {
+        const messages = Object.values(error.response.data.errors || {}).flat();
+        setEditError(messages.join(', ') || 'Data tidak valid.');
+      } else {
+        setEditError(error.response?.data?.message || 'Gagal memperbarui akun karyawan.');
+      }
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   const handleDeactivate = async (id) => {
     try {
       await axios.delete(`/api/management/users/${id}`);
@@ -191,8 +266,6 @@ export default function ManagementPage() {
             { key: 'add-employee', label: 'Tambah Karyawan' },
             { key: 'attendance', label: 'Absensi' },
             { key: 'history', label: 'Riwayat Login' },
-            { key: 'access', label: 'Hak Akses' },
-            { key: 'activity', label: 'Log Aktivitas' },
             { key: 'cleanup', label: 'Pembersihan Data' },
             { key: 'qris', label: 'Pengaturan QRIS' },
           ].map((tab) => (
@@ -277,7 +350,6 @@ export default function ManagementPage() {
                 <input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} placeholder="Jabatan" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
                 <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                   <option value="kasir">Kasir</option>
-                  <option value="gudang">Gudang</option>
                   <option value="admin">Admin</option>
                   <option value="owner">Pemilik</option>
                 </select>
@@ -319,7 +391,14 @@ export default function ManagementPage() {
                       <td className="px-3 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles[user.status] || 'bg-slate-100 text-slate-700'}`}>{user.status === 'active' ? 'Aktif' : 'Nonaktif'}</span></td>
                       <td className="px-3 py-3">
                         <div className="flex gap-2">
-                          <button className="rounded-lg bg-slate-100 p-2 text-slate-700"><Pencil className="h-4 w-4" /></button>
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(user)}
+                            aria-label={`Edit akun ${user.name}`}
+                            className="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
                           <button onClick={() => handleDeactivate(user.id)} className="rounded-lg bg-rose-50 p-2 text-rose-600"><Trash2 className="h-4 w-4" /></button>
                         </div>
                       </td>
@@ -335,6 +414,16 @@ export default function ManagementPage() {
           <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <h2 className="text-lg font-semibold text-slate-900">Tambah Karyawan</h2>
             <p className="mt-2 text-sm text-slate-600">Form penambahan karyawan tetap tersedia untuk owner dan admin.</p>
+            {errorMessage && (
+              <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                {errorMessage}
+              </div>
+            )}
+            {successMessage && (
+              <div role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                {successMessage}
+              </div>
+            )}
             <form onSubmit={handleCreate} className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
               <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="Username" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
@@ -360,9 +449,8 @@ export default function ManagementPage() {
               <input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} placeholder="Jabatan" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                 <option value="kasir">Kasir</option>
-                <option value="gudang">Gudang</option>
                 <option value="admin">Admin</option>
-                  <option value="owner">Pemilik</option>
+                <option value="owner">Pemilik</option>
               </select>
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                 <option value="active">Aktif</option>
@@ -370,7 +458,9 @@ export default function ManagementPage() {
               </select>
               <input value={form.joined_at} onChange={(e) => setForm({ ...form, joined_at: e.target.value })} type="date" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
               <div className="md:col-span-2 xl:col-span-3 flex justify-end">
-                <button type="submit" className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white">Simpan Karyawan</button>
+                <button type="submit" disabled={submitting} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">
+                  {submitting ? 'Menyimpan...' : 'Simpan Karyawan'}
+                </button>
               </div>
             </form>
           </div>
@@ -432,24 +522,130 @@ export default function ManagementPage() {
           </div>
         )}
 
-        {activeTab === 'access' && (
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
-            <h2 className="text-lg font-semibold text-slate-900">Hak Akses</h2>
-            <p className="mt-2 text-sm text-slate-600">Pengaturan hak akses dapat dikelola melalui modul manajemen pengguna yang sudah ada.</p>
-          </div>
-        )}
-
-        {activeTab === 'activity' && (
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Log Aktivitas</h2>
-            <p className="mt-2 text-sm text-slate-600">Riwayat aktivitas sistem akan muncul di sini saat data tersedia.</p>
-          </div>
-        )}
-
         {activeTab === 'cleanup' && <div className="mt-6"><CleanupPage /></div>}
 
         {activeTab === 'qris' && <div className="mt-6"><PaymentSettingsPage /></div>}
       </div>
+
+      <Modal
+        isOpen={Boolean(editingUser && editForm)}
+        onClose={closeEdit}
+        title={`Edit akun: ${editingUser?.name || ''}`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeEdit}
+              disabled={editSubmitting}
+              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="edit-employee-form"
+              disabled={editSubmitting}
+              className="rounded-xl bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {editSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </button>
+          </>
+        }
+      >
+        {editForm && (
+          <form id="edit-employee-form" onSubmit={handleUpdate} className="grid gap-4 sm:grid-cols-2">
+            {editError && (
+              <p role="alert" className="sm:col-span-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                {editError}
+              </p>
+            )}
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Nama
+              <input
+                required
+                value={editForm.name}
+                onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Username
+              <input
+                value={editForm.username}
+                onChange={(event) => setEditForm({ ...editForm, username: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Email
+              <input
+                required
+                type="email"
+                value={editForm.email}
+                onChange={(event) => setEditForm({ ...editForm, email: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Nomor HP
+              <input
+                value={editForm.phone}
+                onChange={(event) => setEditForm({ ...editForm, phone: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Alamat
+              <input
+                value={editForm.address}
+                onChange={(event) => setEditForm({ ...editForm, address: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Jabatan
+              <input
+                value={editForm.position}
+                onChange={(event) => setEditForm({ ...editForm, position: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Peran
+              <select
+                value={editForm.role}
+                onChange={(event) => setEditForm({ ...editForm, role: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="">Pertahankan ({roleLabels[editingUser?.role] || 'Karyawan'})</option>
+                <option value="kasir">Kasir</option>
+                <option value="admin">Admin</option>
+                <option value="owner">Pemilik</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Status
+              <select
+                value={editForm.status}
+                onChange={(event) => setEditForm({ ...editForm, status: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="active">Aktif</option>
+                <option value="inactive">Nonaktif</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Tanggal Bergabung
+              <input
+                type="date"
+                value={editForm.joined_at}
+                onChange={(event) => setEditForm({ ...editForm, joined_at: event.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

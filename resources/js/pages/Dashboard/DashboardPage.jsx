@@ -42,7 +42,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div role="status" aria-label="Memuat dasbor" className="flex min-h-[50vh] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-950">
+      <div role="status" aria-label="Memuat dashboard" className="flex min-h-[50vh] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-950">
         <Loader className="h-8 w-8 animate-spin text-sky-600" />
       </div>
     );
@@ -54,7 +54,7 @@ export default function DashboardPage() {
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.24em] text-sky-600">Ringkasan</p>
-            <h1 className="mt-2 text-3xl font-semibold text-slate-900 dark:text-slate-100">Dasbor</h1>
+            <h1 className="mt-2 text-3xl font-semibold text-slate-900 dark:text-slate-100">Dashboard</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
               Ringkasan kinerja toko dan transaksi terbaru.
             </p>
@@ -65,8 +65,8 @@ export default function DashboardPage() {
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Omzet Hari Ini" value={formatCurrency(stats.todayRevenue)} icon={DollarSign} color="green" />
-          <StatCard title="Omzet Bulan Ini" value={formatCurrency(stats.monthRevenue)} icon={TrendingUp} color="blue" />
+          <StatCard title="Omset Hari Ini" value={formatCurrency(stats.todayRevenue)} icon={DollarSign} color="green" />
+          <StatCard title="Omset Bulan Ini" value={formatCurrency(stats.monthRevenue)} icon={TrendingUp} color="blue" />
           <StatCard title="Total Produk" value={stats.totalProducts} icon={Package} color="yellow" />
           <StatCard title="Stok Menipis" value={stats.lowStockProducts} icon={AlertTriangle} color="red" />
         </div>
@@ -75,7 +75,7 @@ export default function DashboardPage() {
           {Object.entries(stats.priceTypeStats || {}).map(([key, value]) => (
             <div key={key} className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">{key.replace(/_/g, ' ')}</p>
-              <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(value.omzet)}</p>
+              <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(value.omset)}</p>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{value.salesCount || 0} transaksi</p>
             </div>
           ))}
